@@ -40,6 +40,7 @@ Running it with the email of an existing account upgrades that account to pharma
 | `DATABASE_URL` | libSQL URL, e.g. `libsql://your-db.turso.io`. Defaults to the local SQLite file. |
 | `DATABASE_AUTH_TOKEN` | Auth token for a hosted libSQL database. |
 | `COOKIE_SECURE` | Set to `false` only if you serve a production build over plain HTTP on a host other than `localhost`. |
+| `TRUSTED_ORIGINS` | Comma-separated public hosts of a proxy or tunnel (e.g. `abc.ngrok.app`) that doesn't forward its own host. Without it, sign-in and other forms are rejected as cross-site. GitHub Codespaces is detected automatically. |
 
 See `.env.example`. On Vercel or any serverless host the disk is not persistent, so `DATABASE_URL` is required there (a free [Turso](https://turso.tech) database works).
 
