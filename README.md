@@ -37,12 +37,25 @@ Running it with the email of an existing account upgrades that account to pharma
 
 | Variable | Purpose |
 | --- | --- |
-| `DATABASE_URL` | libSQL URL, e.g. `libsql://your-db.turso.io`. Defaults to the local SQLite file. |
-| `DATABASE_AUTH_TOKEN` | Auth token for a hosted libSQL database. |
+| `DATABASE_URL` (or `TURSO_DATABASE_URL`) | libSQL URL, e.g. `libsql://your-db.turso.io`. Defaults to the local SQLite file. |
+| `DATABASE_AUTH_TOKEN` (or `TURSO_AUTH_TOKEN`) | Auth token for a hosted libSQL database. |
 | `COOKIE_SECURE` | Set to `false` only if you serve a production build over plain HTTP on a host other than `localhost`. |
 | `TRUSTED_ORIGINS` | Comma-separated public hosts of a proxy or tunnel (e.g. `abc.ngrok.app`) that doesn't forward its own host. Without it, sign-in and other forms are rejected as cross-site. GitHub Codespaces is detected automatically. |
 
-See `.env.example`. On Vercel or any serverless host the disk is not persistent, so `DATABASE_URL` is required there (a free [Turso](https://turso.tech) database works).
+See `.env.example`.
+
+## Deploy to Vercel
+
+Vercel has no persistent disk, so the app needs a hosted database. A free [Turso](https://turso.tech) database works.
+
+1. On [vercel.com/new](https://vercel.com/new), import this GitHub repository and click **Deploy** (no settings needed).
+2. In the project, open **Storage → Create Database → Turso** and connect it to the project. This sets `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`.
+3. **Deployments → ⋯ → Redeploy** so the new variables take effect. Tables are created on the first request.
+4. Create a pharmacist in the hosted database from your machine or Codespace, using the two values from **Settings → Environment Variables**:
+
+   ```bash
+   TURSO_DATABASE_URL="libsql://…" TURSO_AUTH_TOKEN="…" npm run create-pharmacist -- --email … --name … --reg … --password …
+   ```
 
 Other scripts:
 

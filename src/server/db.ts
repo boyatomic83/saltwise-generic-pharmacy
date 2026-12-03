@@ -6,7 +6,8 @@ import { createClient, type Client } from "@libsql/client";
 /**
  * SQLite via libSQL.
  * - Locally (default): a file at ./data/saltwise.db — zero setup.
- * - Hosted: set DATABASE_URL (e.g. libsql://<db>.turso.io) and DATABASE_AUTH_TOKEN.
+ * - Hosted: set DATABASE_URL (e.g. libsql://<db>.turso.io) and DATABASE_AUTH_TOKEN,
+ *   or TURSO_DATABASE_URL / TURSO_AUTH_TOKEN (set automatically by Vercel's Turso integration).
  */
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
@@ -70,13 +71,15 @@ CREATE INDEX IF NOT EXISTS orders_user_idx ON orders(user_id, created_at);
 `;
 
 function resolveConfig() {
-  const url = process.env.DATABASE_URL;
-  if (url) return { url, authToken: process.env.DATABASE_AUTH_TOKEN };
+  // DATABASE_* for any libSQL host; TURSO_* is what Vercel's Turso integration sets.
+  const url = process.env.DATABASE_URL || process.env.TURSO_DATABASE_URL;
+  const authToken = process.env.DATABASE_AUTH_TOKEN || process.env.TURSO_AUTH_TOKEN;
+  if (url) return { url, authToken };
 
   if (process.env.VERCEL) {
     throw new Error(
-      "DATABASE_URL is not set. Serverless hosts have no persistent disk — create a libSQL database " +
-        "(e.g. Turso) and set DATABASE_URL and DATABASE_AUTH_TOKEN.",
+      "No database configured. Vercel has no persistent disk — add a Turso database " +
+        "(Vercel → Storage → Turso, which sets TURSO_DATABASE_URL and TURSO_AUTH_TOKEN), then redeploy.",
     );
   }
 
