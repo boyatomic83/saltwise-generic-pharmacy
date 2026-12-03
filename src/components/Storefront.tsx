@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useDeferredValue, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useDeferredValue, useMemo, useRef, useState } from "react";
 import type { Category, Medicine, SortOption, Variant } from "@/types";
-import { useCart, useOrders, usePrescriptions } from "@/hooks/useStores";
+import { useCart } from "@/hooks/useStores";
 import { MEDICINES, SAMPLE_CHRONIC_PRESCRIPTION } from "@/lib/medicines";
 import { searchMedicines } from "@/lib/salt";
 import { addToCart, loadSampleChronicPrescription } from "@/lib/stores";
@@ -30,8 +30,6 @@ export function Storefront() {
   const [highlightCart, setHighlightCart] = useState(0);
 
   const { items, lines, totals } = useCart();
-  const { active: activeRx } = usePrescriptions();
-  const orders = useOrders();
   const notify = useToast();
   const catalogueRef = useRef<HTMLElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
@@ -90,7 +88,6 @@ export function Storefront() {
     <>
       <Header
         cartCount={totals.lineCount}
-        orderCount={orders.length}
         onOpenCart={revealCart}
         onOpenOrders={() => setOrdersOpen(true)}
       />
@@ -186,9 +183,9 @@ export function Storefront() {
         <div className="mx-auto max-w-7xl px-4 py-8 text-xs leading-relaxed text-slate-500 sm:px-6">
           <p className="font-semibold text-slate-700">SaltWise — generic medicine price comparator (prototype)</p>
           <p className="mt-2">
-            Prices are indicative MRPs for demonstration and may differ from current market prices. Orders,
-            payments and prescription verification are simulated; no data leaves your browser. Generic substitution
-            should always be done with your doctor&apos;s or pharmacist&apos;s advice.
+            Prices are indicative MRPs and may differ from current market prices. Every prescription is reviewed by
+            a registered pharmacist before prescription-only medicines are dispensed. Generic substitution should
+            always be done with your doctor&apos;s or pharmacist&apos;s advice.
           </p>
         </div>
       </footer>
@@ -205,13 +202,9 @@ export function Storefront() {
       </Drawer>
 
       {checkoutOpen && (
-        <CheckoutModal
-          onClose={() => setCheckoutOpen(false)}
-          lines={lines}
-          totals={totals}
-          prescription={activeRx}
-          lastOrder={orders[0]}
-        />
+        <Suspense fallback={null}>
+          <CheckoutModal onClose={() => setCheckoutOpen(false)} lines={lines} totals={totals} />
+        </Suspense>
       )}
 
       <OrdersModal open={ordersOpen} onClose={() => setOrdersOpen(false)} />

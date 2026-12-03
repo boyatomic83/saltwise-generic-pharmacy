@@ -1,11 +1,11 @@
 "use client";
 
 import { useMemo, useSyncExternalStore } from "react";
-import type { CartLine, Prescription } from "@/types";
+import type { CartLine } from "@/types";
 import { getMedicine } from "@/lib/medicines";
 import { computeCartTotals } from "@/lib/pricing";
 import type { PersistedStore } from "@/lib/storage";
-import { cartStore, orderStore, prescriptionStore } from "@/lib/stores";
+import { cartStore } from "@/lib/stores";
 
 function useStore<T>(store: PersistedStore<T>): T {
   return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
@@ -37,14 +37,4 @@ export function useCart() {
   const totals = useMemo(() => computeCartTotals(lines), [lines]);
 
   return { items, lines, totals };
-}
-
-export function usePrescriptions() {
-  const state = useStore(prescriptionStore);
-  const active: Prescription | null = state.saved.find((p) => p.id === state.activeId) ?? null;
-  return { saved: state.saved, active };
-}
-
-export function useOrders() {
-  return useStore(orderStore);
 }

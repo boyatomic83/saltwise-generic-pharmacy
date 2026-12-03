@@ -46,23 +46,42 @@ export interface CartLine extends CartItem {
   medicine: Medicine;
 }
 
-export type PrescriptionStatus = "verifying" | "verified";
+export type UserRole = "customer" | "pharmacist";
 
-export interface Prescription {
+/** What the client is allowed to know about the signed-in user. */
+export interface SessionUser {
   id: string;
-  fileName: string;
-  fileType: string;
-  fileSize: number;
-  uploadedAt: string;
-  /** Data URL (small images only) or a static path, for the preview thumbnail */
-  previewUrl?: string;
-  isSample: boolean;
-  status: PrescriptionStatus;
+  email: string;
+  name: string;
+  role: UserRole;
+  pharmacistRegNo: string | null;
 }
 
-export interface PrescriptionState {
-  saved: Prescription[];
-  activeId: string | null;
+export type PrescriptionStatus = "pending" | "approved" | "rejected";
+
+/** A prescription as returned by the API (file bytes are served separately). */
+export interface PrescriptionRecord {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  isSample: boolean;
+  /** Medicines the patient asked this prescription to cover */
+  requestedMedicineIds: string[];
+  status: PrescriptionStatus;
+  /** Medicines the pharmacist confirmed are on the prescription */
+  approvedMedicineIds: string[];
+  rejectionReason: string | null;
+  reviewerNote: string | null;
+  doctorName: string | null;
+  doctorRegNo: string | null;
+  prescribedOn: string | null;
+  /** epoch ms; approved prescriptions stop covering orders after this */
+  validUntil: number | null;
+  reviewedAt: number | null;
+  reviewerName: string | null;
+  reviewerRegNo: string | null;
+  createdAt: number;
 }
 
 export type DeliveryTier = "express" | "standard" | "extended";
@@ -107,6 +126,8 @@ export interface Order {
   monthlySavings: number;
   annualSavings: number;
   delivery: DeliveryQuote;
+  /** Approved prescriptions this order was dispensed against */
+  prescriptionIds: string[];
   prescriptionFileName: string | null;
 }
 

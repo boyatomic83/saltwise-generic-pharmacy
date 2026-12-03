@@ -18,16 +18,13 @@ export function generateOrderId(now: Date = new Date()): string {
   return `SW-${yy}${mm}${dd}-${randomCode(5)}`;
 }
 
-export function generateId(prefix: string): string {
-  return `${prefix}-${Date.now().toString(36)}-${randomCode(4).toLowerCase()}`;
-}
-
 export interface CheckoutDetails {
   customerName: string;
   phone: string;
   address: string;
   paymentMethod: PaymentMethod;
   delivery: DeliveryQuote;
+  prescriptionIds: string[];
   prescriptionFileName: string | null;
 }
 
@@ -92,7 +89,7 @@ export function orderSummaryText(order: Order): string {
 
   return [
     "SaltWise Generic Pharmacy — Order Summary",
-    "(Demo prototype — no real order has been placed)",
+    "(Prototype store — orders are recorded but not shipped)",
     divider,
     `Order ID:      ${order.id}`,
     `Placed on:     ${placed}`,
@@ -118,16 +115,4 @@ export function orderSummaryText(order: Order): string {
     "Generics contain the same active salt, strength and dosage form as the",
     "branded medicine. Always follow your doctor's advice.",
   ].join("\n");
-}
-
-export function downloadOrderSummary(order: Order) {
-  const blob = new Blob([orderSummaryText(order)], { type: "text/plain;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `${order.id}-summary.txt`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

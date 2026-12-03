@@ -16,12 +16,16 @@ import {
   Truck,
   Zap,
 } from "lucide-react";
-import type { CartLine, DeliveryQuote, Order, PaymentMethod, Prescription } from "@/types";
+import type { CartLine, DeliveryQuote, Order, PaymentMethod } from "@/types";
 import type { CartTotals } from "@/lib/pricing";
 import { formatINR } from "@/lib/pricing";
 import { formatEta, getDeliveryQuote } from "@/lib/delivery";
-import { buildOrder, downloadOrderSummary, paymentLabel } from "@/lib/order";
-import { clearCart, saveOrder } from "@/lib/stores";
+import { paymentLabel } from "@/lib/order";
+import { downloadOrderSummary } from "@/lib/download";
+import { validateAddress, validateName, validatePhone } from "@/lib/validation";
+import { clearCart } from "@/lib/stores";
+import { ordersResource, prescriptionsResource, useOrders } from "@/hooks/useAccountData";
+import { useSessionUser } from "@/components/auth/AuthProvider";
 import { CloseButton, Modal } from "@/components/ui/Modal";
 import { OrderDetails } from "./OrderDetails";
 
@@ -29,12 +33,7 @@ interface CheckoutModalProps {
   onClose: () => void;
   lines: CartLine[];
   totals: CartTotals;
-  prescription: Prescription | null;
-  /** Used to pre-fill contact details for returning customers */
-  lastOrder: Order | undefined;
 }
-
-const PHONE_RE = /^[6-9]\d{9}$/;
 
 export function DeliveryBadge({ quote }: { quote: DeliveryQuote }) {
   const styles = {
@@ -91,8 +90,11 @@ const inputClass = (invalid: boolean) =>
       : "border-slate-200 focus:border-teal-600 focus:ring-teal-600/15"
   }`;
 
-export function CheckoutModal({ onClose, lines, totals, prescription, lastOrder }: CheckoutModalProps) {
-  const [name, setName] = useState(lastOrder?.customerName ?? "");
+export function CheckoutModal({ onClose, lines, totals }: CheckoutModalProps) {
+  const user = useSessionUser();
+  // Pre-fill contact details from the customer's most recent order
+  const lastOrder = useOrders(user?.id ?? null).orders[0];
+  const [name, setName] = useState(lastOrder?.customerName ?? user?.name ?? "");
   const [phone, setPhone] = useState(lastOrder?.phone ?? "");
   const [address, setAddress] = useState(lastOrder?.address ?? "");
   const [pincode, setPincode] = useState(lastOrder?.delivery.pincode ?? "");
@@ -100,38 +102,57 @@ export function CheckoutModal({ onClose, lines, totals, prescription, lastOrder 
   const [submitted, setSubmitted] = useState(false);
   const [placing, setPlacing] = useState(false);
   const [order, setOrder] = useState<Order | null>(null);
+  const [serverError, setServerError] = useState<string | null>(null);
 
   const quote = useMemo(() => getDeliveryQuote(pincode), [pincode]);
 
   const errors = {
-    name: name.trim().length < 2 ? "Enter the patient's full name" : null,
-    phone: !PHONE_RE.test(phone) ? "Enter a valid 10-digit mobile number" : null,
-    address: address.trim().length < 8 ? "Enter your full delivery address" : null,
+    name: validateName(name),
+    phone: validatePhone(phone),
+    address: validateAddress(address),
     pincode: !quote ? "Enter a valid 6-digit PIN code" : null,
   };
   const hasErrors = Object.values(errors).some(Boolean);
   const show = (key: keyof typeof errors) => (submitted ? errors[key] : null);
 
-  function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setSubmitted(true);
     if (hasErrors || !quote || placing) return;
 
     setPlacing(true);
-    window.setTimeout(() => {
-      const placed = buildOrder(lines, {
-        customerName: name.trim(),
-        phone,
-        address: address.trim(),
-        paymentMethod: payment,
-        delivery: quote,
-        prescriptionFileName: totals.rxRequired ? (prescription?.fileName ?? null) : null,
+    setServerError(null);
+    try {
+      // Only the selection is sent — the server prices the order and checks prescriptions.
+      const res = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: lines.map((l) => ({ medicineId: l.medicineId, variant: l.variant, quantity: l.quantity })),
+          customerName: name.trim(),
+          phone,
+          address: address.trim(),
+          pincode,
+          paymentMethod: payment,
+        }),
       });
-      saveOrder(placed);
+      const body = (await res.json().catch(() => null)) as { order?: Order; error?: string; message?: string } | null;
+
+      if (!res.ok || !body?.order) {
+        if (res.status === 401) setServerError("Your session has expired. Please sign in again.");
+        else setServerError(body?.message ?? "We couldn't place your order. Please try again.");
+        if (body?.error === "RX_NOT_VERIFIED") void prescriptionsResource.refresh();
+        return;
+      }
+
       clearCart();
-      setOrder(placed);
+      void ordersResource.refresh();
+      setOrder(body.order);
+    } catch {
+      setServerError("Network error — please check your connection and try again.");
+    } finally {
       setPlacing(false);
-    }, 1100);
+    }
   }
 
   return (
@@ -257,12 +278,11 @@ export function CheckoutModal({ onClose, lines, totals, prescription, lastOrder 
               </div>
             </fieldset>
 
-            {totals.rxRequired && prescription && (
-              <p className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2.5 text-xs text-slate-700">
+            {totals.rxRequired && (
+              <p className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2.5 text-xs text-teal-900">
                 <FileCheck className="size-4 shrink-0 text-teal-700" aria-hidden="true" />
-                <span className="min-w-0 truncate">
-                  Prescription attached: <span className="font-semibold">{prescription.fileName}</span>
-                </span>
+                Prescription verified by our pharmacist for all {totals.rxLines.length} prescription item
+                {totals.rxLines.length === 1 ? "" : "s"}.
               </p>
             )}
 
@@ -292,6 +312,12 @@ export function CheckoutModal({ onClose, lines, totals, prescription, lastOrder 
                 Please fix the highlighted fields.
               </p>
             )}
+            {serverError && (
+              <p role="alert" className="mb-2 flex items-start gap-1.5 text-xs font-medium text-red-700">
+                <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                {serverError}
+              </p>
+            )}
             <button
               type="submit"
               disabled={placing}
@@ -307,7 +333,7 @@ export function CheckoutModal({ onClose, lines, totals, prescription, lastOrder 
               )}
             </button>
             <p className="mt-2 text-center text-[11px] text-slate-500">
-              Demo checkout — no payment is taken and no real order is placed.
+              Payment is collected on delivery — nothing is charged online.
             </p>
           </div>
         </form>
@@ -389,7 +415,7 @@ function OrderConfirmation({ order, onClose }: { order: Order; onClose: () => vo
             {order.prescriptionFileName && (
               <>
                 <dt className="text-slate-500">Prescription</dt>
-                <dd className="truncate text-slate-900">{order.prescriptionFileName} (verified)</dd>
+                <dd className="truncate text-slate-900">{order.prescriptionFileName} (pharmacist-verified)</dd>
               </>
             )}
           </dl>

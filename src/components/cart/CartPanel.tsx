@@ -1,14 +1,16 @@
 "use client";
 
-import { ArrowRight, BadgeCheck, Lock, PiggyBank, ShoppingBag, Sparkles, Zap } from "lucide-react";
-import { useCart, useHydrated, usePrescriptions } from "@/hooks/useStores";
+import { Suspense } from "react";
+import { BadgeCheck, LoaderCircle, PiggyBank, ShoppingBag, Sparkles, Zap } from "lucide-react";
+import { useCart, useHydrated } from "@/hooks/useStores";
 import { formatINR } from "@/lib/pricing";
 import { clearCart, switchAllToGeneric } from "@/lib/stores";
 import type { CartTotals } from "@/lib/pricing";
 import { useToast } from "@/components/ui/Toast";
 import { CloseButton } from "@/components/ui/Modal";
 import { CartLineItem } from "./CartLineItem";
-import { PrescriptionUpload } from "./PrescriptionUpload";
+import { CheckoutFooter, CheckoutFooterFallback } from "./CheckoutFooter";
+import { RxVerification } from "./RxVerification";
 
 interface CartPanelProps {
   headingId: string;
@@ -75,15 +77,7 @@ function SummaryRow({ label, value, className = "" }: { label: string; value: st
 export function CartPanel({ headingId, onCheckout, onLoadSample, onClose }: CartPanelProps) {
   const hydrated = useHydrated();
   const { lines, totals } = useCart();
-  const { active: activeRx } = usePrescriptions();
   const notify = useToast();
-
-  const rxReady = !totals.rxRequired || activeRx?.status === "verified";
-  const checkoutBlockedReason = !rxReady
-    ? activeRx?.status === "verifying"
-      ? "Verifying your prescription…"
-      : "Upload a prescription to continue"
-    : null;
 
   return (
     <div className="flex h-full flex-col">
@@ -153,7 +147,18 @@ export function CartPanel({ headingId, onCheckout, onLoadSample, onClose }: Cart
               ))}
             </ul>
 
-            {totals.rxRequired && <PrescriptionUpload rxLines={totals.rxLines} />}
+            {totals.rxRequired && (
+              <Suspense
+                fallback={
+                  <p className="flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/40 p-4 text-sm text-slate-600">
+                    <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+                    Checking your prescriptions…
+                  </p>
+                }
+              >
+                <RxVerification rxLines={totals.rxLines} />
+              </Suspense>
+            )}
 
             <section aria-label="Order summary" className="rounded-2xl border border-slate-200 p-4">
               <dl className="space-y-2 text-sm text-slate-600">
@@ -188,24 +193,9 @@ export function CartPanel({ headingId, onCheckout, onLoadSample, onClose }: Cart
           </div>
 
           <div className="border-t border-slate-200 bg-white px-4 py-3.5 sm:px-5">
-            {checkoutBlockedReason && (
-              <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-amber-800">
-                <Lock className="size-3.5" aria-hidden="true" />
-                {checkoutBlockedReason}
-              </p>
-            )}
-            <button
-              type="button"
-              onClick={onCheckout}
-              disabled={!rxReady}
-              className="flex w-full items-center justify-between gap-2 rounded-xl bg-teal-700 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-800 focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none"
-            >
-              <span>Proceed to Checkout</span>
-              <span className="flex items-center gap-1.5 tabular-nums">
-                {formatINR(totals.netPayable)}
-                <ArrowRight className="size-4" aria-hidden="true" />
-              </span>
-            </button>
+            <Suspense fallback={<CheckoutFooterFallback totals={totals} />}>
+              <CheckoutFooter totals={totals} onCheckout={onCheckout} />
+            </Suspense>
           </div>
         </>
       )}
